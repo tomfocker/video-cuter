@@ -1555,3 +1555,416 @@
 .toast-info .toast-icon {
     color: var(--accent-hover);
 }
+
+/* Inspector Pane Inner Shell */
+.inspector-pane-inner {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* Review Mode Overlay & Toolbar */
+.review-overlay-canvas {
+    position: absolute;
+    z-index: 12;
+    pointer-events: none;
+    touch-action: none;
+}
+
+.review-overlay-canvas.is-interactive {
+    pointer-events: auto;
+}
+
+.review-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 5px 8px;
+    padding: 5px 12px;
+    background: #141821;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.review-tool-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.review-tool-btn {
+    height: 25px;
+    padding: 0 7px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all var(--duration-fast);
+}
+
+.review-tool-btn:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-default);
+    color: var(--text-primary);
+}
+
+.review-tool-btn.is-active {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: #93c5fd;
+    font-weight: 600;
+}
+
+/* Review Timeline Markers Track */
+.review-timeline-track {
+    position: relative;
+    height: 22px;
+    background: rgba(15, 23, 42, 0.7);
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    overflow: hidden;
+}
+
+.review-track-hint {
+    font-size: 10.5px;
+    color: var(--text-muted);
+}
+
+.review-marker {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    min-width: 22px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--marker-color, #ef4444) 26%, transparent);
+    border: 1px solid var(--marker-color, #ef4444);
+    color: #ffffff;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    transition: transform var(--duration-fast), box-shadow var(--duration-fast);
+}
+
+.review-marker:hover,
+.review-marker.is-active {
+    background: var(--marker-color, #ef4444);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--marker-color, #ef4444) 65%, transparent);
+    z-index: 3;
+}
+
+/* Review Inspector & Composer */
+.review-inspector {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.review-composer {
+    flex-shrink: 0;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--bg-base);
+}
+
+.review-composer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.review-markup-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+    min-height: 20px;
+}
+
+.muted-note {
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.45;
+}
+
+.review-textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: var(--radius-md);
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-default);
+    color: var(--text-primary);
+    font-size: 12.5px;
+    line-height: 1.5;
+    resize: vertical;
+    min-height: 62px;
+    outline: none;
+}
+
+.review-textarea:focus {
+    border-color: var(--accent);
+}
+
+.review-form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.input-sm {
+    height: 30px;
+    padding: 0 9px;
+    font-size: 12px;
+}
+
+.review-composer-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.review-composer-subactions,
+.review-composer-submit {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.review-filter-bar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-panel);
+}
+
+.review-filter-pills {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-wrap: wrap;
+}
+
+.review-filter-btn {
+    padding: 3px 7px;
+    border-radius: var(--radius-sm);
+    font-size: 11px;
+    color: var(--text-secondary);
+    transition: all var(--duration-fast);
+}
+
+.review-filter-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.review-filter-btn.is-active {
+    background: var(--accent-soft);
+    color: #93c5fd;
+    font-weight: 600;
+}
+
+.review-filter-btn span {
+    font-family: var(--font-mono);
+    opacity: 0.75;
+    margin-left: 2px;
+}
+
+/* Review Cards */
+.review-card {
+    padding: 10px;
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    cursor: pointer;
+    transition: border-color var(--duration-fast), background var(--duration-fast);
+}
+
+.review-card:hover {
+    border-color: var(--border-default);
+    background: #202530;
+}
+
+.review-card.is-active {
+    border-color: var(--accent-border);
+    box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.25);
+}
+
+.review-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.review-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.review-card-tc {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.review-card-frame {
+    font-size: 10.5px;
+    color: var(--text-muted);
+}
+
+.review-status-select {
+    height: 22px;
+    padding: 0 6px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-base);
+    border: 1px solid var(--st-color, var(--border-default));
+    color: var(--text-primary);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.review-card-thumb {
+    width: 100%;
+    max-height: 140px;
+    object-fit: contain;
+    border-radius: var(--radius-sm);
+    background: #000;
+    border: 1px solid var(--border-subtle);
+}
+
+.review-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.review-card-text {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.5;
+}
+
+.review-card-res {
+    font-size: 11.5px;
+    color: #6ee7b7;
+    background: var(--success-soft);
+    border-left: 2px solid var(--success);
+    padding: 4px 8px;
+    border-radius: 0 4px 4px 0;
+}
+
+.review-card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+/* OpenTTS Speech Sub-panes & TTS Composer */
+.pane-substatus {
+    padding: 5px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-base);
+}
+
+.speech-subpane,
+.tts-pane {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.tts-pane {
+    padding: 12px;
+    gap: 12px;
+}
+
+.tts-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.tts-speed-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tts-label-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tts-action-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tts-result-card {
+    padding: 10px 11px;
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tts-result-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tts-audio-player {
+    width: 100%;
+    height: 36px;
+}
+
+.tts-result-actions {
+    display: flex;
+    justify-content: flex-end;
+}

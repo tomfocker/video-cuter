@@ -62,14 +62,23 @@ function resolveDefaultProvider() {
     if (configured && String(configured).trim()) {
         return String(configured).trim();
     }
-    return readStorage('speechEngineProvider') || 'openai-compatible';
+    return readStorage('speechEngineProvider') || 'opentts';
 }
 
 export const SpeechState = {
     provider: resolveDefaultProvider(),
     serverApiUrl: resolveDefaultServerApiUrl(),
+    apiKey: readStorage('speechApiKey'),
+    openttsBackend: readStorage('openttsAsrBackend') || 'qwen3',
     serverReady: false,
     serverInfo: null,
+    activeSubTab: 'asr', // 'asr' | 'tts'
+    ttsCatalog: {
+        models: [],
+        voices: [],
+        doubaoVoices: []
+    },
+    ttsResult: null,
     pendingSelections: [],
     excludeSelections: [],
     transcriptionResult: null,

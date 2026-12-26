@@ -29,6 +29,7 @@ import {
 import { registerMode } from './core/workbench-modes.js';
 import { createPluginHost, resolveInitialPluginState } from './core/plugin-host.js';
 import { initKeyboardShortcuts } from './core/shortcuts.js';
+import { mountReviewMode } from './modes/review/index.js';
 import { icon, hydrateIcons } from './ui/icons.js';
 import { showToast } from './ui/toast.js';
 import { openModal, closeModal, initModalDismissHandlers } from './ui/modal.js';
@@ -112,11 +113,23 @@ export async function initApp() {
     initTransportControls();
     initKeyboardShortcuts();
 
+    let transcriptProvider = null;
+
     registerMode({
         id: 'clip',
         label: '剪辑工作台',
         icon: 'scissors',
-        description: '本地波形选区与无损流复制裁剪'
+        description: '本地波形选区与无损流复制裁剪',
+        order: 1,
+        onActivate() {
+            document.querySelector('#inspectorTabs [data-inspector-tab="segments"]')?.click();
+        }
+    });
+
+    mountReviewMode({
+        getTranscriptAtTime: (seconds) => (
+            typeof transcriptProvider === 'function' ? transcriptProvider(seconds) : ''
+        )
     });
 
     try {
@@ -240,6 +253,12 @@ export async function initApp() {
             switchToVideo,
             saveCurrentWorkspace,
             setSuppressRegionRender,
+            registerTranscriptProvider: (fn) => {
+                transcriptProvider = fn;
+                return () => {
+                    if (transcriptProvider === fn) transcriptProvider = null;
+                };
+            },
             getVideoPlayer: () => document.getElementById('videoPlayer'),
             log: (message, level = 'system') => events.emit('ffmpeg:log', { message, level }),
             toast: showToast
@@ -255,8 +274,8 @@ export async function initApp() {
     pluginHost.bindBuiltInTabs();
     pluginHost.registerPlugin({
         id: 'speech',
-        name: '外部语音与字幕引擎',
-        description: '可选接入外部语音转文字与字幕选区裁剪（支持 OpenAI 兼容接口，并预留 OpenTTS 引擎适配器）。',
+        name: 'OpenTTS / 外部语音与字幕引擎',
+        description: '接入本机 OpenTTS Studio（端口 8765：Qwen3-ASR 带时间戳字幕 + 本地/豆包配音合成）或 OpenAI 兼容识别服务。',
         load: () => import('./plugins/speech/index.js')
     });
 

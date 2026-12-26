@@ -299,6 +299,8 @@
 
     .inspector-panes,
     .inspector-pane,
+    .inspector-pane-inner,
+    .review-inspector,
     .segments-section {
         flex: none;
         overflow: visible;

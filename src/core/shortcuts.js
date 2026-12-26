@@ -79,6 +79,19 @@ export function initKeyboardShortcuts() {
                 event.preventDefault();
                 setZoom(AppState.currentZoom * 0.75);
                 break;
+            case ',':
+                event.preventDefault();
+                player.pause();
+                player.currentTime = Math.max(0, (player.currentTime || 0) - 1 / 30);
+                break;
+            case '.':
+                event.preventDefault();
+                player.pause();
+                player.currentTime = Math.min(
+                    Number.isFinite(player.duration) ? player.duration : Infinity,
+                    (player.currentTime || 0) + 1 / 30
+                );
+                break;
             default:
                 break;
         }

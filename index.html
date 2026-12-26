@@ -95,6 +95,7 @@
                     <div class="dropzone-features">
                         <span class="feature-chip"><span data-icon="scissors" data-icon-class="icon icon-xs"></span> 无损流复制裁剪</span>
                         <span class="feature-chip"><span data-icon="waveform" data-icon-class="icon icon-xs"></span> 高精波形选区吸附</span>
+                        <span class="feature-chip"><span data-icon="message-square" data-icon-class="icon icon-xs"></span> 红框审片与多格式导出</span>
                         <span class="feature-chip"><span data-icon="layers" data-icon-class="icon icon-xs"></span> 多视频无缝合并</span>
                     </div>
 
@@ -128,6 +129,9 @@
                     <div class="video-stage">
                         <video id="videoPlayer" class="video-player" controls playsinline crossorigin="anonymous"></video>
                     </div>
+
+                    <!-- 工作台模式专属工具条槽位（审片模式下显示画笔/帧控制条） -->
+                    <div id="stageModeToolbar"></div>
 
                     <!-- 专业播放控制与入出点条 -->
                     <div class="transport-bar">
@@ -208,6 +212,7 @@
 
                         <div class="waveform-canvas-wrap">
                             <div id="timeline"></div>
+                            <div id="reviewTimelineTrack" class="review-timeline-track is-hidden"></div>
                             <div id="waveform"></div>
                             <div id="waveformLoading" class="waveform-loading-overlay is-hidden">
                                 <span data-icon="loader-2" data-icon-class="icon icon-lg is-spin"></span>
@@ -227,13 +232,14 @@
                             role="tab"
                             aria-selected="true"
                         >
-                            <span data-icon="layers" data-icon-class="icon icon-sm"></span>
-                            <span>剪辑片段</span>
+                            <span id="primaryInspectorTabIcon" data-icon="layers" data-icon-class="icon icon-sm"></span>
+                            <span id="primaryInspectorTabLabel">剪辑片段</span>
                         </button>
                     </div>
 
                     <div id="inspectorPanes" class="inspector-panes">
                         <div class="inspector-pane" data-inspector-pane="segments">
+                            <div id="clipInspectorShell" class="inspector-pane-inner">
                             <!-- 素材列表（可折叠） -->
                             <div class="media-section">
                                 <div class="section-header">
@@ -290,6 +296,9 @@
                                     <button type="button" id="mergeAudioBtn" class="btn-link" disabled>合并 WAV</button>
                                 </div>
                             </div>
+                            </div>
+                            <!-- 审片标注模式检查器宿主 -->
+                            <div id="reviewInspectorHost" class="inspector-pane-inner is-hidden"></div>
                         </div>
                     </div>
                 </aside>
@@ -371,6 +380,7 @@
                     <div class="shortcut-row"><span>快进 / 快退 5 秒</span><span class="shortcut-keys"><kbd>Shift</kbd><kbd>←</kbd><kbd>→</kbd></span></div>
                     <div class="shortcut-row"><span>标记片段入点</span><span class="shortcut-keys"><kbd>I</kbd></span></div>
                     <div class="shortcut-row"><span>标记出点并生成</span><span class="shortcut-keys"><kbd>O</kbd></span></div>
+                    <div class="shortcut-row"><span>审片单帧步进</span><span class="shortcut-keys"><kbd>,</kbd><kbd>.</kbd></span></div>
                     <div class="shortcut-row"><span>波形适应宽度</span><span class="shortcut-keys"><kbd>Z</kbd></span></div>
                     <div class="shortcut-row"><span>放大 / 缩小波形</span><span class="shortcut-keys"><kbd>+</kbd><kbd>-</kbd></span></div>
                     <div class="shortcut-row"><span>关闭弹窗 / 取消入点</span><span class="shortcut-keys"><kbd>Esc</kbd></span></div>

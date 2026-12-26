@@ -6,7 +6,7 @@ window.__CUT_CONFIG__ = {
         speech: false
     },
     speechEngine: {
-        provider: 'openai-compatible',
+        provider: 'opentts',
         endpoint: ''
     },
     ...(window.__CUT_CONFIG__ || {})

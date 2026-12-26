@@ -61,9 +61,12 @@ export async function loadFFmpegEngine() {
         });
         instance.on('progress', (p) => {
             const pct = Math.max(0, Math.min(100, Math.round((p?.progress || 0) * 100)));
+            const status = AppState.ffmpegStatus === 'loading'
+                ? 'loading'
+                : (pct >= 100 ? 'ready' : 'busy');
             events.emit('ffmpeg:status', {
-                status: AppState.ffmpegStatus === 'busy' ? 'busy' : 'loading',
-                progress: pct
+                status,
+                progress: pct >= 100 ? 0 : pct
             });
         });
 

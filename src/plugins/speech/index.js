@@ -5,7 +5,7 @@ import {
     normalizeBaseUrl,
     buildServerHelpState
 } from './engine-adapter.js';
-import { downloadSrt, downloadBilingualSrt } from './srt.js';
+import { downloadSrt, downloadBilingualSrt, getRenderableChunks } from './srt.js';
 import {
     bindTranscriptionContext,
     renderTranscriptionText,
@@ -16,6 +16,7 @@ import {
     resetTranscriptionState
 } from './transcription.js';
 import { bindLlmContext, callLLM, removeFillerWords, translateToBilingual } from './llm.js';
+import { renderTtsPanelMarkup, bindTtsPanelController } from './tts-panel.js';
 import { escapeHTML } from '../../core/utils.js';
 
 function removeTranscriptionResultAtIndex(idx) {
@@ -68,9 +69,30 @@ function renderServerHelp(baseUrl = SpeechState.serverApiUrl, errorMessage = '')
     list.innerHTML = help.items.map((item) => `<li>${escapeHTML(item)}</li>`).join('');
 }
 
+export function findTranscriptTextAtTime(result, seconds) {
+    const chunks = getRenderableChunks(result);
+    if (chunks.length === 0) return '';
+    const t = Number(seconds) || 0;
+    const hit = chunks.find((c) => Array.isArray(c.timestamp) && t >= c.timestamp[0] - 0.15 && t <= c.timestamp[1] + 0.15);
+    if (hit?.text) return hit.text;
+    // 找不到精确命中时找最近一句（2秒内）
+    let nearest = null;
+    let bestDist = 2.0;
+    for (const c of chunks) {
+        if (!Array.isArray(c.timestamp)) continue;
+        const mid = (c.timestamp[0] + c.timestamp[1]) / 2;
+        const d = Math.abs(t - mid);
+        if (d < bestDist) {
+            bestDist = d;
+            nearest = c;
+        }
+    }
+    return nearest?.text || '';
+}
+
 export default {
     id: 'speech',
-    name: '外部语音与字幕引擎',
+    name: 'OpenTTS / 外部语音与字幕引擎',
 
     async mount(ctx) {
         bindTranscriptionContext(ctx);
@@ -78,6 +100,8 @@ export default {
 
         const icon = ctx.ui.icon;
         const unsubscribers = [];
+        let activeTranscribeAbort = null;
+        let ttsController = null;
 
         const updateTranscribeStatus = () => {
             const btn = document.getElementById('transcribeBtn');
@@ -89,7 +113,7 @@ export default {
             if (!hasVideo) {
                 btn.disabled = true;
                 if (dot) dot.dataset.state = SpeechState.serverReady ? 'ready' : 'idle';
-                if (hint) hint.textContent = '导入视频后可发起语音转文字';
+                if (hint) hint.textContent = SpeechState.serverReady ? '引擎就绪 · 导入视频可转文字' : '导入视频后可发起语音转文字';
                 return;
             }
 
@@ -103,7 +127,7 @@ export default {
 
             btn.disabled = false;
             if (dot) dot.dataset.state = 'offline';
-            if (hint) hint.textContent = SpeechState.serverApiUrl ? '未连上引擎，点右侧齿轮检查' : '未配置外部语音引擎';
+            if (hint) hint.textContent = SpeechState.serverApiUrl ? '未连上引擎，点右侧「引擎」检查' : '未配置外部语音引擎';
         };
 
         const connectToServer = async () => {
@@ -123,7 +147,10 @@ export default {
 
             const adapter = getSpeechEngine(SpeechState.provider);
             try {
-                const res = await adapter.checkHealth(endpoint, { locationLike: window.location });
+                const res = await adapter.checkHealth(endpoint, {
+                    locationLike: window.location,
+                    apiKey: SpeechState.apiKey
+                });
                 SpeechState.serverApiUrl = res.endpoint;
                 SpeechState.serverReady = Boolean(res.ready);
                 SpeechState.serverInfo = res.info;
@@ -131,11 +158,14 @@ export default {
                 if (typeof localStorage !== 'undefined') {
                     localStorage.setItem('serverApiUrl', res.endpoint);
                     localStorage.setItem('speechEngineProvider', SpeechState.provider);
+                    localStorage.setItem('speechApiKey', SpeechState.apiKey);
+                    localStorage.setItem('openttsAsrBackend', SpeechState.openttsBackend);
                 }
 
                 if (SpeechState.serverReady) {
                     setConnectionStatus(`✓ 已连接 ${res.endpoint} · ${res.info?.model || adapter.id}`, 'success');
                     renderServerHelp(res.endpoint);
+                    ttsController?.refreshCatalog({ silent: true });
                 } else {
                     setConnectionStatus('服务在线，但模型尚未就绪', 'warning');
                     renderServerHelp(res.endpoint, 'HTTP 503');
@@ -153,15 +183,52 @@ export default {
         };
 
         const extractAudioForSpeech = async (videoFile, inputDir, audioOutput) => {
-            try { await ctx.AppState.ffmpeg.createDir(inputDir); } catch (e) {}
-            await ctx.AppState.ffmpeg.mount('WORKERFS', { files: [videoFile.file] }, inputDir);
-            const inputPath = `${inputDir}/${videoFile.file.name}`;
-            const args = ['-i', inputPath, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audioOutput];
-            ctx.actions.log(`[外部语音插件 · 提取音频]: ffmpeg ${args.join(' ')}`, 'system');
-            const code = await ctx.AppState.ffmpeg.exec(args);
-            if (code !== 0) throw new Error('音频提取失败');
-            const data = await ctx.AppState.ffmpeg.readFile(audioOutput);
-            return new Blob([data.buffer], { type: 'audio/wav' });
+            ctx.AppState.ffmpegStatus = 'busy';
+            ctx.events.emit('ffmpeg:status', { status: 'busy', label: '提取音频中...', progress: 15 });
+            try {
+                try { await ctx.AppState.ffmpeg.createDir(inputDir); } catch (e) {}
+                await ctx.AppState.ffmpeg.mount('WORKERFS', { files: [videoFile.file] }, inputDir);
+                const inputPath = `${inputDir}/${videoFile.file.name}`;
+                const args = ['-i', inputPath, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audioOutput];
+                ctx.actions.log(`[外部语音插件 · 提取音频]: ffmpeg ${args.join(' ')}`, 'system');
+                const code = await ctx.AppState.ffmpeg.exec(args);
+                if (code !== 0) throw new Error('音频提取失败');
+                const data = await ctx.AppState.ffmpeg.readFile(audioOutput);
+                return new Blob([data.buffer], { type: 'audio/wav' });
+            } finally {
+                ctx.AppState.ffmpegStatus = 'ready';
+                ctx.events.emit('ffmpeg:status', { status: 'ready', label: '内核就绪', progress: 0 });
+            }
+        };
+
+        const switchSpeechSubTab = (subTab) => {
+            SpeechState.activeSubTab = subTab;
+            document.querySelectorAll('[data-speech-subtab]').forEach((btn) => {
+                btn.classList.toggle('is-active', btn.dataset.speechSubtab === subTab);
+            });
+            document.getElementById('openttsAsrPane')?.classList.toggle('is-hidden', subTab !== 'asr');
+            document.getElementById('openttsTtsPane')?.classList.toggle('is-hidden', subTab !== 'tts');
+            if (subTab === 'tts') {
+                ttsController?.renderCatalogOptions();
+            }
+        };
+
+        const openEngineModal = () => {
+            const providerSelect = document.getElementById('speechProviderSelect');
+            const input = document.getElementById('serverApiInput');
+            const keyInput = document.getElementById('speechApiKeyInput');
+            const backendSelect = document.getElementById('openttsBackendSelect');
+            const backendField = document.getElementById('openttsBackendField');
+
+            if (providerSelect) providerSelect.value = SpeechState.provider;
+            if (input) input.value = SpeechState.serverApiUrl;
+            if (keyInput) keyInput.value = SpeechState.apiKey;
+            if (backendSelect) backendSelect.value = SpeechState.openttsBackend;
+            backendField?.classList.toggle('is-hidden', SpeechState.provider !== 'opentts');
+
+            document.getElementById('connectionStatus')?.classList.add('is-hidden');
+            renderServerHelp(SpeechState.serverApiUrl);
+            ctx.ui.openModal('serverSettingsModal');
         };
 
         const transcribeCurrentVideo = async () => {
@@ -174,20 +241,21 @@ export default {
                 return;
             }
             if (!normalizeBaseUrl(SpeechState.serverApiUrl)) {
-                ctx.ui.openModal('serverSettingsModal');
-                renderServerHelp('');
+                openEngineModal();
                 ctx.actions.toast('请先配置外部语音引擎地址', 'info');
                 return;
             }
 
             const ready = SpeechState.serverReady || (await connectToServer());
             if (!ready) {
-                ctx.ui.openModal('serverSettingsModal');
+                openEngineModal();
                 ctx.actions.toast('外部语音引擎不可用，请检查配置', 'error');
                 return;
             }
 
             ctx.slots.activateInspectorTab('transcript');
+            switchSpeechSubTab('asr');
+
             const loadingEl = document.getElementById('transcriptionLoading');
             const emptyEl = document.getElementById('transcriptionEmpty');
             const contentEl = document.getElementById('transcriptionContent');
@@ -199,8 +267,9 @@ export default {
             contentEl?.classList.add('is-hidden');
             loadingEl?.classList.remove('is-hidden');
             if (btn) btn.disabled = true;
-            if (progressEl) progressEl.style.width = '12%';
+            if (progressEl) progressEl.style.width = '10%';
 
+            activeTranscribeAbort = new AbortController();
             const videoIndex = ctx.AppState.currentVideoIndex;
             const inputDir = `/speech_input_${videoIndex}`;
             const audioOutput = `speech_audio_${videoIndex}.wav`;
@@ -208,18 +277,30 @@ export default {
             try {
                 if (loadingText) loadingText.textContent = '正在本地提取 16kHz 音频...';
                 const audioBlob = await extractAudioForSpeech(ctx.AppState.videoFiles[videoIndex], inputDir, audioOutput);
-                if (progressEl) progressEl.style.width = '45%';
+                if (progressEl) progressEl.style.width = '22%';
 
-                if (loadingText) loadingText.textContent = '正在调用外部语音引擎识别...';
                 const adapter = getSpeechEngine(SpeechState.provider);
-                const result = await adapter.transcribe(audioBlob, { endpoint: SpeechState.serverApiUrl });
-                if (progressEl) progressEl.style.width = '100%';
+                const result = await adapter.transcribe(audioBlob, {
+                    endpoint: SpeechState.serverApiUrl,
+                    apiKey: SpeechState.apiKey,
+                    backend: SpeechState.openttsBackend,
+                    language: 'zh',
+                    signal: activeTranscribeAbort.signal,
+                    onProgress: (pct, stageLabel) => {
+                        if (progressEl) progressEl.style.width = `${Math.max(10, Math.min(100, pct))}%`;
+                        if (loadingText && stageLabel) loadingText.textContent = stageLabel;
+                    }
+                });
 
+                if (progressEl) progressEl.style.width = '100%';
                 SpeechState.transcriptionResults[videoIndex] = result;
                 SpeechState.transcriptionResult = result;
                 renderTranscriptionText(result);
-                ctx.actions.log(`语音识别完成，共 ${result.displayChunks.length} 条字幕片段`, 'success');
-                ctx.actions.toast(`识别完成，共 ${result.displayChunks.length} 条字幕`, 'success');
+                const countMsg = result.displayChunks.length > 0
+                    ? `共 ${result.displayChunks.length} 条带时间戳字幕`
+                    : '已提取纯文本（切换 Qwen3-ASR 可获取时间戳）';
+                ctx.actions.log(`语音识别完成，${countMsg}`, 'success');
+                ctx.actions.toast(`语音识别完成（${countMsg}）`, 'success');
             } catch (error) {
                 ctx.actions.log(`[语音识别失败] ${error.message}`, 'error');
                 ctx.actions.toast(`识别失败: ${error.message}`, 'error');
@@ -229,6 +310,7 @@ export default {
                 }
                 contentEl?.classList.remove('is-hidden');
             } finally {
+                activeTranscribeAbort = null;
                 loadingEl?.classList.add('is-hidden');
                 if (btn) btn.disabled = false;
                 try { await ctx.AppState.ffmpeg.deleteFile(audioOutput); } catch (e) {}
@@ -242,26 +324,29 @@ export default {
         ctx.slots.mountToolbar('speech-controls', `
             <div class="transport-divider"></div>
             <div class="speech-toolbar-group">
-                <button type="button" id="transcribeBtn" class="btn btn-xs btn-subtle-accent" title="调用外部语音引擎转文字">
+                <button type="button" id="transcribeBtn" class="btn btn-xs btn-subtle-accent" title="调用 OpenTTS / 外部语音引擎转文字">
                     <span id="speechEngineDot" class="status-dot" data-state="idle"></span>
                     ${icon('mic', 'icon icon-xs')}
                     <span>语音转文字</span>
                 </button>
-                <button type="button" id="serverSettingsBtn" class="btn-icon" title="外部语音引擎设置" aria-label="外部语音引擎设置">
+                <button type="button" id="serverSettingsBtn" class="btn-icon" title="OpenTTS / 外部语音引擎设置" aria-label="外部语音引擎设置">
                     ${icon('settings', 'icon icon-sm')}
                 </button>
             </div>
         `);
 
-        // 2. 挂载右侧检查器「语音字幕」Tab
+        // 2. 挂载右侧检查器「语音字幕」Tab（含字幕转写 + OpenTTS 配音双子视图）
         ctx.slots.registerInspectorTab({
             id: 'transcript',
-            label: '语音字幕',
-            iconName: 'file-text',
+            label: '语音与配音',
+            iconName: 'mic',
             element: `
                 <div id="transcriptionPanel" class="transcript-pane">
                     <div class="pane-toolbar">
-                        <span id="transcribeStatus" class="pane-status-text">未配置外部语音引擎</span>
+                        <div class="segmented-mini" role="tablist">
+                            <button type="button" class="seg-btn is-active" data-speech-subtab="asr">字幕转写</button>
+                            <button type="button" class="seg-btn" data-speech-subtab="tts">OpenTTS 配音</button>
+                        </div>
                         <div class="pane-toolbar-actions">
                             <button type="button" id="openSpeechEngineFromTabBtn" class="btn btn-xs btn-ghost">${icon('plug', 'icon icon-xs')} 引擎</button>
                             <button type="button" id="llmSettingsBtn" class="btn btn-xs btn-ghost">${icon('bot', 'icon icon-xs')} LLM</button>
@@ -269,47 +354,56 @@ export default {
                         </div>
                     </div>
 
-                    <div id="transcriptionEmpty" class="empty-inline">
-                        <div class="empty-inline-icon">${icon('mic', 'icon icon-lg')}</div>
-                        <p class="empty-inline-title">外部语音字幕工作流</p>
-                        <p class="empty-inline-desc">接入外部 OpenAI 兼容识别服务或后续 OpenTTS 引擎，即可划词选区裁剪、智能去水词并导出 SRT。</p>
-                        <div class="empty-inline-actions">
-                            <button type="button" id="startTranscribeInlineBtn" class="btn btn-sm btn-primary">${icon('mic', 'icon icon-sm')} 开始语音转文字</button>
+                    <div class="pane-substatus">
+                        <span id="transcribeStatus" class="pane-status-text">未配置外部语音引擎</span>
+                    </div>
+
+                    <div id="openttsAsrPane" class="speech-subpane">
+                        <div id="transcriptionEmpty" class="empty-inline">
+                            <div class="empty-inline-icon">${icon('mic', 'icon icon-lg')}</div>
+                            <p class="empty-inline-title">OpenTTS / 外部语音字幕</p>
+                            <p class="empty-inline-desc">接入本机 OpenTTS Studio（Qwen3-ASR 逐字对齐）或 OpenAI 兼容服务，即可划词选区裁剪、审片引用台词并导出 SRT。</p>
+                            <div class="empty-inline-actions">
+                                <button type="button" id="startTranscribeInlineBtn" class="btn btn-sm btn-primary">${icon('mic', 'icon icon-sm')} 开始语音转文字</button>
+                            </div>
+                        </div>
+
+                        <div id="transcriptionLoading" class="empty-inline is-hidden">
+                            <div class="spinner-ring">${icon('loader-2', 'icon icon-lg is-spin')}</div>
+                            <p id="transcriptionLoadingText" class="empty-inline-title">正在处理语音...</p>
+                            <div class="progress-track"><div id="whisperProgress" class="progress-fill" style="width:0%"></div></div>
+                            <button type="button" id="cancelTranscribeBtn" class="btn btn-xs btn-ghost">取消任务</button>
+                        </div>
+
+                        <div id="transcriptionContent" class="transcript-content is-hidden">
+                            <div class="transcript-mode-bar">
+                                <div class="segmented-mini">
+                                    <button type="button" id="keepModeBtn" class="seg-btn is-active">保留模式</button>
+                                    <button type="button" id="excludeModeBtn" class="seg-btn">排除模式</button>
+                                </div>
+                                <span id="pendingSelectionCount" class="badge badge-success is-hidden">待保留 <span>0</span></span>
+                                <span id="excludeSelectionCount" class="badge badge-danger is-hidden">待排除 <span>0</span></span>
+                            </div>
+
+                            <div id="transcriptionText" class="transcript-box"></div>
+
+                            <div class="transcript-actions">
+                                <div class="transcript-action-row">
+                                    <button type="button" id="clearPendingSelectionsBtn" class="btn btn-xs btn-ghost is-hidden">清空待选</button>
+                                    <button type="button" id="resetTranscriptionBtn" class="btn btn-xs btn-ghost">重置选区</button>
+                                    <button type="button" id="confirmSelectionsBtn" class="btn btn-xs btn-primary is-hidden">确认添加选区</button>
+                                </div>
+                                <div class="transcript-action-row">
+                                    <button type="button" id="removeFillerBtn" class="btn btn-xs btn-ghost">智能去水词</button>
+                                    <button type="button" id="translateBtn" class="btn btn-xs btn-ghost">双语翻译</button>
+                                    <button type="button" id="downloadSrtBtn" class="btn btn-xs btn-subtle-accent">下载 SRT</button>
+                                    <button type="button" id="downloadBilingualSrtBtn" class="btn btn-xs btn-subtle-success is-hidden">双语 SRT</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    <div id="transcriptionLoading" class="empty-inline is-hidden">
-                        <div class="spinner-ring">${icon('loader-2', 'icon icon-lg is-spin')}</div>
-                        <p id="transcriptionLoadingText" class="empty-inline-title">正在处理语音...</p>
-                        <div class="progress-track"><div id="whisperProgress" class="progress-fill" style="width:0%"></div></div>
-                    </div>
-
-                    <div id="transcriptionContent" class="transcript-content is-hidden">
-                        <div class="transcript-mode-bar">
-                            <div class="segmented-mini">
-                                <button type="button" id="keepModeBtn" class="seg-btn is-active">保留模式</button>
-                                <button type="button" id="excludeModeBtn" class="seg-btn">排除模式</button>
-                            </div>
-                            <span id="pendingSelectionCount" class="badge badge-success is-hidden">待保留 <span>0</span></span>
-                            <span id="excludeSelectionCount" class="badge badge-danger is-hidden">待排除 <span>0</span></span>
-                        </div>
-
-                        <div id="transcriptionText" class="transcript-box"></div>
-
-                        <div class="transcript-actions">
-                            <div class="transcript-action-row">
-                                <button type="button" id="clearPendingSelectionsBtn" class="btn btn-xs btn-ghost is-hidden">清空待选</button>
-                                <button type="button" id="resetTranscriptionBtn" class="btn btn-xs btn-ghost">重置选区</button>
-                                <button type="button" id="confirmSelectionsBtn" class="btn btn-xs btn-primary is-hidden">确认添加选区</button>
-                            </div>
-                            <div class="transcript-action-row">
-                                <button type="button" id="removeFillerBtn" class="btn btn-xs btn-ghost">智能去水词</button>
-                                <button type="button" id="translateBtn" class="btn btn-xs btn-ghost">双语翻译</button>
-                                <button type="button" id="downloadSrtBtn" class="btn btn-xs btn-subtle-accent">下载 SRT</button>
-                                <button type="button" id="downloadBilingualSrtBtn" class="btn btn-xs btn-subtle-success is-hidden">双语 SRT</button>
-                            </div>
-                        </div>
-                    </div>
+                    ${renderTtsPanelMarkup(icon)}
                 </div>
             `
         });
@@ -324,8 +418,8 @@ export default {
                 <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="serverModalTitle">
                     <div class="modal-header">
                         <div>
-                            <h3 id="serverModalTitle" class="modal-title">外部语音引擎配置</h3>
-                            <p class="modal-subtitle">选择适配器并填入本地或远端语音识别服务地址。</p>
+                            <h3 id="serverModalTitle" class="modal-title">OpenTTS / 外部语音引擎配置</h3>
+                            <p class="modal-subtitle">支持本机 OpenTTS Studio (8765) 与 OpenAI/FunASR 兼容 HTTP 服务。</p>
                         </div>
                         <button type="button" id="closeSettingsBtn" class="btn-icon" data-modal-close aria-label="关闭">${icon('x', 'icon')}</button>
                     </div>
@@ -336,13 +430,24 @@ export default {
                         </label>
                         <label class="field">
                             <span class="field-label">服务根地址</span>
-                            <input id="serverApiInput" type="text" class="input mono" placeholder="http://127.0.0.1:8000">
+                            <input id="serverApiInput" type="text" class="input mono" placeholder="http://127.0.0.1:8765 或 /api/opentts">
                         </label>
                         <div class="preset-row">
-                            <button type="button" id="serverPresetLocalBtn" class="chip">本机 127.0.0.1:8000</button>
-                            <button type="button" id="serverPresetBundleBtn" class="chip">端口 127.0.0.1:18000</button>
-                            <button type="button" id="serverPresetProxyBtn" class="chip">当前页面同源</button>
+                            <button type="button" id="serverPresetOpenTtsProxyBtn" class="chip">同源代理 /api/opentts</button>
+                            <button type="button" id="serverPresetOpenTtsLocalBtn" class="chip">OpenTTS :8765</button>
+                            <button type="button" id="serverPresetLocalBtn" class="chip">兼容服务 :8000</button>
                         </div>
+                        <div id="openttsBackendField" class="field">
+                            <span class="field-label">OpenTTS 转写后端</span>
+                            <select id="openttsBackendSelect" class="input">
+                                <option value="qwen3">Qwen3-ASR + ForcedAligner（推荐 · 带逐句时间戳与 SRT）</option>
+                                <option value="sensevoice">SenseVoice（极速纯文本 · 无时间戳）</option>
+                            </select>
+                        </div>
+                        <label class="field">
+                            <span class="field-label">API Key（可选，服务未开启鉴权可留空）</span>
+                            <input id="speechApiKeyInput" type="password" class="input mono" placeholder="留空表示免密本地访问">
+                        </label>
                         <div class="help-box">
                             <div id="serverHelpSummary" class="help-summary"></div>
                             <ul id="serverHelpList" class="help-list"></ul>
@@ -394,65 +499,81 @@ export default {
             </div>
         `);
 
-        // 4. 绑定控件事件
-        const openEngineModal = () => {
-            const providerSelect = document.getElementById('speechProviderSelect');
-            const input = document.getElementById('serverApiInput');
-            if (providerSelect) providerSelect.value = SpeechState.provider;
-            if (input) input.value = SpeechState.serverApiUrl;
-            document.getElementById('connectionStatus')?.classList.add('is-hidden');
-            renderServerHelp(SpeechState.serverApiUrl);
-            ctx.ui.openModal('serverSettingsModal');
-        };
+        // 4. 绑定子 Tab 与 OpenTTS 配音控制器
+        document.querySelectorAll('[data-speech-subtab]').forEach((btn) => {
+            btn.addEventListener('click', () => switchSpeechSubTab(btn.dataset.speechSubtab));
+        });
+        ttsController = bindTtsPanelController(ctx, { openEngineModal });
 
+        // 5. 绑定引擎配置与识别控件事件
         document.getElementById('transcribeBtn')?.addEventListener('click', transcribeCurrentVideo);
         document.getElementById('startTranscribeInlineBtn')?.addEventListener('click', transcribeCurrentVideo);
+        document.getElementById('cancelTranscribeBtn')?.addEventListener('click', () => activeTranscribeAbort?.abort());
         document.getElementById('serverSettingsBtn')?.addEventListener('click', openEngineModal);
         document.getElementById('openSpeechEngineFromTabBtn')?.addEventListener('click', openEngineModal);
 
         document.getElementById('speechProviderSelect')?.addEventListener('change', (e) => {
             SpeechState.provider = e.target.value;
+            document.getElementById('openttsBackendField')?.classList.toggle('is-hidden', SpeechState.provider !== 'opentts');
             const adapter = getSpeechEngine(SpeechState.provider);
             const input = document.getElementById('serverApiInput');
             if (input && !input.value.trim() && adapter?.defaultEndpoint) {
                 input.value = adapter.defaultEndpoint;
             }
             renderServerHelp(input?.value || SpeechState.serverApiUrl);
+            ttsController?.renderCatalogOptions();
         });
 
         document.getElementById('serverApiInput')?.addEventListener('input', (e) => {
             renderServerHelp(e.target.value);
         });
 
+        document.getElementById('serverPresetOpenTtsProxyBtn')?.addEventListener('click', () => {
+            const input = document.getElementById('serverApiInput');
+            const providerSel = document.getElementById('speechProviderSelect');
+            if (providerSel) providerSel.value = 'opentts';
+            SpeechState.provider = 'opentts';
+            document.getElementById('openttsBackendField')?.classList.remove('is-hidden');
+            if (input) input.value = '/api/opentts';
+            renderServerHelp('/api/opentts');
+        });
+        document.getElementById('serverPresetOpenTtsLocalBtn')?.addEventListener('click', () => {
+            const input = document.getElementById('serverApiInput');
+            const providerSel = document.getElementById('speechProviderSelect');
+            if (providerSel) providerSel.value = 'opentts';
+            SpeechState.provider = 'opentts';
+            document.getElementById('openttsBackendField')?.classList.remove('is-hidden');
+            if (input) input.value = 'http://127.0.0.1:8765';
+            renderServerHelp('http://127.0.0.1:8765');
+        });
         document.getElementById('serverPresetLocalBtn')?.addEventListener('click', () => {
             const input = document.getElementById('serverApiInput');
+            const providerSel = document.getElementById('speechProviderSelect');
+            if (providerSel) providerSel.value = 'openai-compatible';
+            SpeechState.provider = 'openai-compatible';
+            document.getElementById('openttsBackendField')?.classList.add('is-hidden');
             if (input) input.value = 'http://127.0.0.1:8000';
             renderServerHelp('http://127.0.0.1:8000');
         });
-        document.getElementById('serverPresetBundleBtn')?.addEventListener('click', () => {
-            const input = document.getElementById('serverApiInput');
-            if (input) input.value = 'http://127.0.0.1:18000';
-            renderServerHelp('http://127.0.0.1:18000');
-        });
-        document.getElementById('serverPresetProxyBtn')?.addEventListener('click', () => {
-            const origin = window.location?.origin?.replace(/\/+$/, '') || '';
-            const input = document.getElementById('serverApiInput');
-            if (input) input.value = origin;
-            renderServerHelp(origin);
-        });
+
+        const syncEngineFormToState = () => {
+            SpeechState.serverApiUrl = normalizeBaseUrl(document.getElementById('serverApiInput')?.value || '');
+            SpeechState.apiKey = document.getElementById('speechApiKeyInput')?.value.trim() || '';
+            SpeechState.openttsBackend = document.getElementById('openttsBackendSelect')?.value || 'qwen3';
+        };
 
         document.getElementById('testConnectionBtn')?.addEventListener('click', () => {
-            const inputVal = document.getElementById('serverApiInput')?.value.trim();
-            if (inputVal !== undefined) SpeechState.serverApiUrl = inputVal;
+            syncEngineFormToState();
             connectToServer();
         });
 
         document.getElementById('saveSettingsBtn')?.addEventListener('click', async () => {
-            const inputVal = document.getElementById('serverApiInput')?.value.trim() || '';
-            SpeechState.serverApiUrl = normalizeBaseUrl(inputVal);
+            syncEngineFormToState();
             if (typeof localStorage !== 'undefined') {
                 localStorage.setItem('serverApiUrl', SpeechState.serverApiUrl);
                 localStorage.setItem('speechEngineProvider', SpeechState.provider);
+                localStorage.setItem('speechApiKey', SpeechState.apiKey);
+                localStorage.setItem('openttsAsrBackend', SpeechState.openttsBackend);
             }
             ctx.ui.closeModal('serverSettingsModal');
             await connectToServer();
@@ -542,7 +663,12 @@ export default {
             ctx.actions.toast('已清除当前字幕', 'info', 2000);
         });
 
-        // 5. 订阅核心事件总线（零反向耦合）
+        // 6. 供审片模式引用当前时间点台词
+        const unregisterProvider = ctx.actions.registerTranscriptProvider?.((seconds) => (
+            findTranscriptTextAtTime(SpeechState.transcriptionResult, seconds)
+        ));
+
+        // 7. 订阅核心事件总线（零反向耦合）
         unsubscribers.push(
             ctx.events.on('video:switched', ({ index }) => {
                 if (SpeechState.transcriptionResults[index]) {
@@ -601,6 +727,9 @@ export default {
         }
 
         return () => {
+            activeTranscribeAbort?.abort();
+            ttsController?.cleanup();
+            unregisterProvider?.();
             unsubscribers.forEach((off) => off());
             ctx.actions.setSuppressRegionRender(false);
             bindTranscriptionContext(null);
