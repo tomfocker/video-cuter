@@ -1,4 +1,4 @@
-name: Publish Docker Images
+name: Publish Docker Image
 
 on:
   push:
@@ -29,38 +29,21 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Metadata for pure frontend
-        id: meta_pure
+      - name: Metadata for video-cuter
+        id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.DOCKERHUB_NAMESPACE }}/video-cuter
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
             type=sha
 
-      - name: Metadata for full frontend
-        id: meta_full
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.DOCKERHUB_NAMESPACE }}/video-cuter-full
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha
-
-      - name: Build and push pure frontend
+      - name: Build and push video-cuter
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
           push: true
-          tags: ${{ steps.meta_pure.outputs.tags }}
-          labels: ${{ steps.meta_pure.outputs.labels }}
-
-      - name: Build and push full frontend
-        uses: docker/build-push-action@v6
-        with:
-          context: ./full
-          file: ./full/Dockerfile
-          push: true
-          tags: ${{ steps.meta_full.outputs.tags }}
-          labels: ${{ steps.meta_full.outputs.labels }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

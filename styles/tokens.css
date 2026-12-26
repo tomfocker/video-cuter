@@ -1,0 +1,59 @@
+:root {
+    /* Studio Obsidian Neutral Scale */
+    --bg-canvas: #0b0d10;
+    --bg-base: #111318;
+    --bg-panel: #161920;
+    --bg-elevated: #1c2029;
+    --bg-hover: #242936;
+    --bg-active: #2a3140;
+
+    /* Hairline Borders */
+    --border-subtle: rgba(255, 255, 255, 0.06);
+    --border-default: rgba(255, 255, 255, 0.11);
+    --border-strong: rgba(255, 255, 255, 0.20);
+
+    /* Typography Hierarchy */
+    --text-primary: #f2f4f8;
+    --text-secondary: #9aa3b2;
+    --text-muted: #656f82;
+
+    /* Restrained Semantic Accents */
+    --accent: #3b82f6;
+    --accent-hover: #60a5fa;
+    --accent-soft: rgba(59, 130, 246, 0.14);
+    --accent-border: rgba(59, 130, 246, 0.38);
+
+    --playhead: #f43f5e;
+
+    --success: #10b981;
+    --success-soft: rgba(16, 185, 129, 0.14);
+    --success-border: rgba(16, 185, 129, 0.35);
+
+    --warning: #f59e0b;
+    --warning-soft: rgba(245, 158, 11, 0.14);
+    --warning-border: rgba(245, 158, 11, 0.35);
+
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.14);
+    --danger-border: rgba(239, 68, 68, 0.35);
+
+    /* Fonts */
+    --font-sans: 'Inter', 'PingFang SC', 'Microsoft YaHei UI', 'Hiragino Sans GB', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', ui-monospace, Consolas, monospace;
+
+    /* Geometry & Motion */
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --radius-pill: 9999px;
+
+    --topbar-height: 48px;
+    --inspector-width: 372px;
+
+    --shadow-float: 0 18px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--border-default);
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --duration-fast: 140ms;
+    --duration-mid: 220ms;
+}

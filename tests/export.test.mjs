@@ -1,26 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { loadModule } from './module-loader.mjs';
+import { loadModule } from './helpers/module-loader.mjs';
 
 function createClassList() {
     const classes = new Set();
     return {
-        add(...names) {
-            names.forEach((name) => classes.add(name));
+        add(...names) { names.forEach((name) => classes.add(name)); },
+        remove(...names) { names.forEach((name) => classes.delete(name)); },
+        toggle(name, force) {
+            if (force) classes.add(name);
+            else classes.delete(name);
+            return force;
         },
-        remove(...names) {
-            names.forEach((name) => classes.delete(name));
-        },
-        contains(name) {
-            return classes.has(name);
-        }
+        contains(name) { return classes.has(name); }
     };
 }
 
 function createDocument() {
     const elements = new Map();
-
     return {
         getElementById(id) {
             if (!elements.has(id)) {
@@ -53,9 +51,9 @@ function createFfmpegRecorder(options = {}) {
             async unmount() {},
             async deleteDir() {},
             async deleteFile() {},
-            async writeFile(path, data) {
+            async writeFile(filePath, data) {
                 writeCalls.push({
-                    path,
+                    path: filePath,
                     data: typeof data === 'string' ? data : String(data)
                 });
             },
@@ -78,33 +76,31 @@ function createFfmpegRecorder(options = {}) {
 }
 
 function createTestConsole() {
-    return {
-        ...console,
-        error() {}
-    };
+    return { ...console, error() {} };
 }
 
 test('merge export uses stream-copy extraction and concat copy', async () => {
     const document = createDocument();
     const ffmpeg = createFfmpegRecorder();
     const downloads = [];
-    const appState = {
-        ffmpeg: ffmpeg.api,
-        videoFiles: [],
-        currentVideoIndex: 0
-    };
+    const logs = [];
+    const appState = { ffmpeg: ffmpeg.api, videoFiles: [], currentVideoIndex: 0 };
 
     const { executeSmartVideoExport } = loadModule(
-        path.resolve('js/export.js'),
+        path.resolve('src/core/export.js'),
         {
             AppState: appState,
-            downloadBlob(blob, filename) {
-                downloads.push({ blob, filename });
+            events: {
+                emit(name, payload) {
+                    if (name === 'ffmpeg:log') logs.push(payload.message);
+                }
             },
+            downloadBlob(blob, filename) { downloads.push({ blob, filename }); },
             audioBufferToWav() {},
             saveCurrentSegments() {},
             addRegionAtTime() {},
             switchToVideo() {},
+            showToast() {},
             document,
             window: {},
             console: createTestConsole(),
@@ -141,29 +137,31 @@ test('merge export uses stream-copy extraction and concat copy', async () => {
     assert.match(ffmpeg.writeCalls[0]?.data ?? '', /duration 2\b/);
     assert.match(ffmpeg.writeCalls[0]?.data ?? '', /file 'temp_merge_1\.mp4'/);
     assert.match(ffmpeg.writeCalls[0]?.data ?? '', /duration 3\b/);
+    assert.equal(logs.some((msg) => msg.includes('视频合并成功')), true);
 });
 
 test('merge export fails fast when stream-copy concat fails', async () => {
     const document = createDocument();
     const ffmpeg = createFfmpegRecorder({ execResults: [0, 0, 1] });
     const downloads = [];
-    const appState = {
-        ffmpeg: ffmpeg.api,
-        videoFiles: [],
-        currentVideoIndex: 0
-    };
+    const logs = [];
+    const appState = { ffmpeg: ffmpeg.api, videoFiles: [], currentVideoIndex: 0 };
 
     const { executeSmartVideoExport } = loadModule(
-        path.resolve('js/export.js'),
+        path.resolve('src/core/export.js'),
         {
             AppState: appState,
-            downloadBlob(blob, filename) {
-                downloads.push({ blob, filename });
+            events: {
+                emit(name, payload) {
+                    if (name === 'ffmpeg:log') logs.push(payload.message);
+                }
             },
+            downloadBlob(blob, filename) { downloads.push({ blob, filename }); },
             audioBufferToWav() {},
             saveCurrentSegments() {},
             addRegionAtTime() {},
             switchToVideo() {},
+            showToast() {},
             document,
             window: {},
             console: createTestConsole(),
@@ -184,7 +182,7 @@ test('merge export fails fast when stream-copy concat fails', async () => {
 
     assert.equal(ffmpeg.execCalls.length, 3);
     assert.equal(downloads.length, 0);
-    assert.equal(document.getElementById('tty').innerHTML.includes('视频合并失败'), true);
+    assert.equal(logs.some((msg) => msg.includes('视频合并失败')), true);
     assert.equal(ffmpeg.execCalls.some((command) => command.includes('-filter_complex')), false);
 });
 
@@ -192,23 +190,19 @@ test('merge export does not probe duration or re-encode after successful concat 
     const document = createDocument();
     const ffmpeg = createFfmpegRecorder({ execResults: [0, 0, 0] });
     const downloads = [];
-    const appState = {
-        ffmpeg: ffmpeg.api,
-        videoFiles: [],
-        currentVideoIndex: 0
-    };
+    const appState = { ffmpeg: ffmpeg.api, videoFiles: [], currentVideoIndex: 0 };
 
     const { executeSmartVideoExport } = loadModule(
-        path.resolve('js/export.js'),
+        path.resolve('src/core/export.js'),
         {
             AppState: appState,
-            downloadBlob(blob, filename) {
-                downloads.push({ blob, filename });
-            },
+            events: { emit() {} },
+            downloadBlob(blob, filename) { downloads.push({ blob, filename }); },
             audioBufferToWav() {},
             saveCurrentSegments() {},
             addRegionAtTime() {},
             switchToVideo() {},
+            showToast() {},
             document,
             window: {
                 __probeVideoDuration: async () => {

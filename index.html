@@ -3,277 +3,392 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>极速视频切片工具 - 纯净网页版</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='42'%3E%E2%9C%82%EF%B8%8F%3C/text%3E%3C/svg%3E">
-    
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/lucide@latest/dist/umd/lucide.min.js"></script>
-
-    <style>
-        body { font-family: system-ui, -apple-system, sans-serif; }
-        ::-webkit-scrollbar { width: 8px; height: 8px; }
-        ::-webkit-scrollbar-track { background: #1f2937; }
-        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
-        .upload-area.dragover { border-color: #6366f1; background-color: rgba(99, 102, 241, 0.1); }
-        #waveform ::-webkit-scrollbar { display: none; }
-        wavesurfer-region { transition: background-color 0.2s ease, left 0.1s ease, width 0.1s ease !important; }
-        .video-source-tag { 
-            font-size: 10px; 
-            padding: 2px 6px; 
-            border-radius: 4px; 
-            background: rgba(99, 102, 241, 0.3);
-            color: #a5b4fc;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            max-width: 120px;
-        }
-        .pro-feature { position: relative; }
-        .pro-feature::after {
-            content: "PRO";
-            position: absolute;
-            top: -6px;
-            right: -6px;
-            background: #f59e0b;
-            color: #000;
-            font-size: 8px;
-            font-weight: bold;
-            padding: 1px 4px;
-            border-radius: 4px;
-            pointer-events: none;
-        }
-    </style>
+    <title>Video Cuter · 浏览器本地极速剪辑工作台</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cpath d='M20 20a5 5 0 1 0 10 0a5 5 0 1 0-10 0m0 24a5 5 0 1 0 10 0a5 5 0 1 0-10 0m9-19l19 19m0-19L29 44' stroke='%23fff' stroke-width='4.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="./styles/tokens.css">
+    <link rel="stylesheet" href="./styles/base.css">
+    <link rel="stylesheet" href="./styles/layout.css">
+    <link rel="stylesheet" href="./styles/components.css">
 </head>
-<body class="bg-gray-900 text-gray-100 min-h-screen flex flex-col">
-
-    <header class="bg-gray-800 border-b border-gray-700 p-4 shadow-md flex-shrink-0">
-        <div class="container mx-auto flex items-center justify-between max-w-6xl">
-            <div class="flex items-center gap-3">
-                <div class="bg-indigo-600 p-2 rounded-lg text-white">
-                    <i data-lucide="scissors"></i>
-                </div>
-                <div>
-                    <h1 class="text-xl font-bold text-white flex items-center gap-2">
-                        极速视频切片工具 
-                        <span class="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded border border-indigo-500/30">纯净网页版</span>
-                    </h1>
-                    <p class="text-xs text-gray-400">本地处理，隐私安全，无需上传</p>
+<body data-workbench-mode="clip">
+    <div class="app-shell">
+        <!-- 顶部紧凑专业工作台导航栏（48px） -->
+        <header class="topbar">
+            <div class="topbar-left">
+                <div class="brand">
+                    <span class="brand-mark" data-icon="scissors" data-icon-class="icon icon-sm"></span>
+                    <span class="brand-title">Video Cuter</span>
+                    <span class="brand-tag">本地纯净版</span>
                 </div>
             </div>
-            <div class="flex items-center gap-4">
-                <a href="https://github.com/tomfocker/video-cuter" target="_blank" class="text-gray-400 hover:text-white transition-colors" title="查看源码">
-                    <svg viewBox="0 0 24 24" aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M9 18h6"></path>
-                        <path d="M10 14h4"></path>
-                        <path d="M12 3 4 7v5c0 5 3.4 8.7 8 9.8 4.6-1.1 8-4.8 8-9.8V7z"></path>
-                    </svg>
+
+            <!-- 预留多模式工作台切换位（本期为剪辑工作台，后续可平滑扩展审片等模式） -->
+            <div class="topbar-center">
+                <nav id="modeSwitcher" class="mode-switcher" aria-label="工作台模式"></nav>
+            </div>
+
+            <div class="topbar-right">
+                <button
+                    type="button"
+                    id="engineStatusBtn"
+                    class="engine-pill"
+                    data-status="loading"
+                    aria-expanded="false"
+                    aria-controls="taskDrawer"
+                    title="点击展开/收起 FFmpeg 内核与任务日志"
+                >
+                    <span class="status-dot"></span>
+                    <span id="engineStatusText">准备内核...</span>
+                    <span data-icon="terminal" data-icon-class="icon icon-xs"></span>
+                    <span id="engineMiniProgress" class="engine-mini-progress"></span>
+                </button>
+
+                <button
+                    type="button"
+                    id="pluginsBtn"
+                    class="btn-icon"
+                    title="可选扩展插件（外部语音/字幕引擎）"
+                    aria-label="扩展插件"
+                >
+                    <span data-icon="plug" data-icon-class="icon"></span>
+                    <span id="pluginsActiveDot" class="active-dot-badge is-hidden"></span>
+                </button>
+
+                <button
+                    type="button"
+                    id="shortcutsBtn"
+                    class="btn-icon"
+                    title="快捷键一览 (?)"
+                    aria-label="快捷键"
+                >
+                    <span data-icon="keyboard" data-icon-class="icon"></span>
+                </button>
+
+                <a
+                    href="https://github.com/tomfocker/video-cuter"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn-icon"
+                    title="GitHub 仓库"
+                    aria-label="查看 GitHub 源码"
+                >
+                    <span data-icon="github" data-icon-class="icon"></span>
                 </a>
             </div>
-        </div>
-    </header>
+        </header>
 
-    <main class="flex-grow container mx-auto p-4 flex flex-col gap-6 max-w-6xl my-4">
-        
-        <!-- 上传区域 -->
-        <div id="uploadSection" class="border-2 border-dashed border-gray-600 rounded-xl p-16 flex flex-col items-center justify-center text-center transition-all hover:border-indigo-500 hover:bg-gray-800/50 cursor-pointer upload-area group">
-            <div class="bg-gray-800 p-6 rounded-full mb-4 group-hover:scale-110 transition-transform">
-                <i data-lucide="upload-cloud" class="w-16 h-16 text-indigo-400"></i>
-            </div>
-            <h2 class="text-2xl font-bold mb-2">点击或拖拽上传视频</h2>
-            <p class="text-gray-400 text-sm mb-8 max-w-md">支持多视频导入，片段自由组合，网页版 FFmpeg 极速合并导出。</p>
-            <input type="file" id="fileInput" accept="video/*" multiple class="hidden">
-            <button class="bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-3 rounded-xl font-bold transition-all shadow-lg shadow-indigo-500/20 flex items-center gap-2">
-                <i data-lucide="plus"></i> 选择本地文件
-            </button>
-        </div>
+        <main class="app-main">
+            <!-- 空态拖拽引导页 -->
+            <section id="uploadSection" class="upload-screen" aria-label="导入视频">
+                <div class="dropzone-card">
+                    <div class="dropzone-emblem" data-icon="upload-cloud" data-icon-class="icon icon-lg"></div>
+                    <h1 class="dropzone-title">拖入本地视频，开始极速剪辑</h1>
+                    <p class="dropzone-subtitle">
+                        纯浏览器本地 FFmpeg 流复制引擎，无需上传服务器、无重编码画质损耗，支持多视频分段与合并导出。
+                    </p>
+                    <input type="file" id="fileInput" accept="video/*" multiple class="is-hidden">
+                    <button type="button" id="selectFilesBtn" class="btn btn-lg btn-primary">
+                        <span data-icon="plus" data-icon-class="icon"></span>
+                        <span>选择本地视频</span>
+                    </button>
 
-        <!-- 工作台 -->
-        <div id="workspace" class="hidden flex flex-col gap-6 animate-in fade-in duration-500">
-            
-            <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(360px,0.95fr)] gap-6">
-                <!-- 左侧预览与波形 (2/3) -->
-                <div class="min-w-0 flex flex-col gap-4">
-                    <div class="bg-gray-800 rounded-2xl shadow-xl border border-gray-700 p-4 relative overflow-hidden group">
-                        <div class="flex justify-center items-center bg-black/40 rounded-xl overflow-hidden mb-4 min-h-[300px]">
-                            <video id="videoPlayer" class="max-h-[50vh] w-full object-contain" controls crossorigin="anonymous"></video>
-                            
-                            <div class="absolute top-6 left-6 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <button id="resetWorkspaceBtn" class="bg-red-600/90 hover:bg-red-500 text-white text-xs px-3 py-2 rounded-lg backdrop-blur-md flex items-center gap-1.5 shadow-xl transition-all">
-                                    <i data-lucide="trash-2" class="w-4 h-4"></i> 清空工作区
-                                </button>
-                            </div>
+                    <div class="dropzone-features">
+                        <span class="feature-chip"><span data-icon="scissors" data-icon-class="icon icon-xs"></span> 无损流复制裁剪</span>
+                        <span class="feature-chip"><span data-icon="waveform" data-icon-class="icon icon-xs"></span> 高精波形选区吸附</span>
+                        <span class="feature-chip"><span data-icon="layers" data-icon-class="icon icon-xs"></span> 多视频无缝合并</span>
+                    </div>
 
-                            <div class="absolute top-6 right-6 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <button id="addVideoBtn" class="bg-indigo-600/90 hover:bg-indigo-500 text-white text-xs px-3 py-2 rounded-lg backdrop-blur-md flex items-center gap-1.5 shadow-xl transition-all">
-                                    <i data-lucide="plus" class="w-4 h-4"></i> 继续添加
-                                </button>
-                                <input type="file" id="addVideoInput" accept="video/*" multiple class="hidden">
-                            </div>
+                    <div id="savedWorkspaceHint" class="restore-hint is-hidden"></div>
+                </div>
+            </section>
+
+            <!-- 专业剪辑工作台 -->
+            <section id="workspace" class="workbench is-hidden" aria-label="视频剪辑工作台">
+                <!-- 左侧：中央大视口预览 + 专业播控条 + 波形时间轴 -->
+                <div class="stage-column">
+                    <div class="stage-header">
+                        <div id="currentVideoIndicator" class="stage-file-indicator is-hidden">
+                            <span data-icon="film" data-icon-class="icon icon-sm"></span>
+                            <span id="currentVideoName" class="stage-file-name">-</span>
+                            <span id="currentVideoMeta" class="stage-file-meta mono"></span>
                         </div>
-                        
-                        <!-- 音频选区区域 -->
-                        <div class="border-t border-gray-700/50 pt-4">
-                            <div class="flex items-center justify-between mb-3">
-                                <div class="flex items-center gap-2">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true" class="text-indigo-400 w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M3 12h2"></path>
-                                        <path d="M7 8v8"></path>
-                                        <path d="M11 5v14"></path>
-                                        <path d="M15 8v8"></path>
-                                        <path d="M19 10v4"></path>
-                                        <path d="M21 12h-1"></path>
-                                    </svg>
-                                    <h3 class="text-sm font-bold">交互波形图</h3>
-                                    <span class="text-[10px] bg-gray-700 text-gray-400 px-2 py-0.5 rounded uppercase tracking-wider">Drag to Select</span>
-                                </div>
-                                <div id="currentVideoIndicator" class="text-xs text-indigo-300 bg-indigo-900/40 px-3 py-1.5 rounded-lg border border-indigo-500/20 hidden">
-                                    <span id="currentVideoName" class="font-medium">-</span>
-                                </div>
+                        <div class="stage-actions">
+                            <button type="button" id="addVideoBtn" class="btn btn-xs btn-secondary">
+                                <span data-icon="plus" data-icon-class="icon icon-xs"></span>
+                                <span>继续添加</span>
+                            </button>
+                            <input type="file" id="addVideoInput" accept="video/*" multiple class="is-hidden">
+                            <button type="button" id="resetWorkspaceBtn" class="btn btn-xs btn-subtle-danger">
+                                <span data-icon="trash-2" data-icon-class="icon icon-xs"></span>
+                                <span>清空工作区</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="video-stage">
+                        <video id="videoPlayer" class="video-player" controls playsinline crossorigin="anonymous"></video>
+                    </div>
+
+                    <!-- 专业播放控制与入出点条 -->
+                    <div class="transport-bar">
+                        <div class="transport-group">
+                            <button type="button" id="transportStepBackBtn" class="btn-icon" title="后退 0.5 秒 (← / Shift+← 5秒)" aria-label="后退">
+                                <span data-icon="skip-back" data-icon-class="icon icon-sm"></span>
+                            </button>
+                            <button type="button" id="transportPlayBtn" class="transport-play-btn" title="播放 / 暂停 (Space)" aria-label="播放">
+                                <span data-icon="play" data-icon-class="icon"></span>
+                            </button>
+                            <button type="button" id="transportStepFwdBtn" class="btn-icon" title="前进 0.5 秒 (→ / Shift+→ 5秒)" aria-label="前进">
+                                <span data-icon="skip-forward" data-icon-class="icon icon-sm"></span>
+                            </button>
+
+                            <div class="timecode-readout mono" aria-label="当前时间码">
+                                <span id="timecodeCurrent" class="timecode-current">00:00.000</span>
+                                <span class="timecode-sep">/</span>
+                                <span id="timecodeDuration" class="timecode-total">00:00.000</span>
                             </div>
 
-                            <div class="flex items-center justify-between mb-2">
-                                <div id="timeline" class="text-gray-500 text-[10px] font-mono"></div>
-                                <button id="resetZoomBtn" class="text-[10px] px-2 py-1 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded flex items-center gap-1 transition-colors">
-                                    <i data-lucide="zoom-in" class="w-3 h-3"></i> 适应宽度
-                                </button>
-                            </div>
-                            
-                            <div id="waveform" class="w-full relative bg-gray-900/50 rounded-xl border border-gray-700/50 overflow-hidden min-h-[120px]">
-                                <div id="waveformLoading" class="absolute inset-0 bg-gray-900/90 z-20 flex flex-col items-center justify-center hidden backdrop-blur-sm">
-                                    <i data-lucide="loader-2" class="w-8 h-8 text-indigo-500 animate-spin mb-3"></i>
-                                    <span id="waveformProgressText" class="text-xs text-indigo-300 font-medium">解析音频中... 0%</span>
-                                </div>
-                            </div>
+                            <select id="playbackRateSelect" class="rate-select mono" title="播放倍速" aria-label="播放倍速">
+                                <option value="0.5">0.5×</option>
+                                <option value="0.75">0.75×</option>
+                                <option value="1" selected>1.0×</option>
+                                <option value="1.25">1.25×</option>
+                                <option value="1.5">1.5×</option>
+                                <option value="2">2.0×</option>
+                            </select>
 
-                            <div class="mt-4 flex items-center justify-between gap-4">
-                                <div class="rounded-xl border border-indigo-500/20 bg-indigo-500/10 px-3 py-2 text-[11px] text-indigo-100">
-                                    这里只保留纯浏览器剪辑能力。语音识别与字幕流程已拆分到独立仓库。
-                                </div>
-                                <div class="text-[10px] text-gray-500 italic">拖拽波形创建片段，再到右侧导出</div>
+                            <button type="button" id="transportMuteBtn" class="btn-icon" title="静音切换" aria-label="静音切换">
+                                <span data-icon="volume-2" data-icon-class="icon icon-sm"></span>
+                            </button>
+                            <input type="range" id="volumeSlider" class="range-compact" min="0" max="1" step="0.05" value="1" aria-label="音量">
+                        </div>
+
+                        <div class="transport-group">
+                            <button type="button" id="markInBtn" class="btn-io" title="将当前播放头设为入点 (快捷键 I)">
+                                <span data-icon="bracket-in" data-icon-class="icon icon-xs"></span>
+                                <span>入点</span>
+                                <kbd>I</kbd>
+                            </button>
+                            <button type="button" id="markOutBtn" class="btn-io" title="将当前播放头设为出点并生成片段 (快捷键 O)">
+                                <span data-icon="bracket-out" data-icon-class="icon icon-xs"></span>
+                                <span>出点</span>
+                                <kbd>O</kbd>
+                            </button>
+                            <span id="inPointBadge" class="badge badge-accent mono is-hidden"></span>
+
+                            <div class="transport-divider"></div>
+
+                            <button type="button" id="zoomOutBtn" class="btn-icon" title="缩小波形 (-)" aria-label="缩小波形">
+                                <span data-icon="zoom-out" data-icon-class="icon icon-sm"></span>
+                            </button>
+                            <input type="range" id="zoomSlider" class="range-compact" min="0.5" max="20" step="0.5" value="1" aria-label="波形缩放">
+                            <button type="button" id="zoomInBtn" class="btn-icon" title="放大波形 (+)" aria-label="放大波形">
+                                <span data-icon="zoom-in" data-icon-class="icon icon-sm"></span>
+                            </button>
+                            <span id="zoomValueLabel" class="zoom-label mono">1.0×</span>
+                            <button type="button" id="resetZoomBtn" class="btn btn-xs btn-ghost" title="适应宽度 (Z)">
+                                <span data-icon="maximize-2" data-icon-class="icon icon-xs"></span>
+                                <span>适应</span>
+                            </button>
+
+                            <!-- 可选插件动作插槽（纯净默认模式下保持空白） -->
+                            <div id="transportPluginSlot" class="transport-group"></div>
+                        </div>
+                    </div>
+
+                    <!-- 底部高精交互波形轨道 -->
+                    <div class="waveform-dock">
+                        <div class="waveform-dock-head">
+                            <span class="section-title">
+                                <span data-icon="waveform" data-icon-class="icon icon-sm"></span>
+                                <span>音频波形时间轴</span>
+                            </span>
+                            <span>拖拽波形创建片段 · 边缘自动防重叠吸附 · Ctrl + 滚轮缩放</span>
+                        </div>
+
+                        <div class="waveform-canvas-wrap">
+                            <div id="timeline"></div>
+                            <div id="waveform"></div>
+                            <div id="waveformLoading" class="waveform-loading-overlay is-hidden">
+                                <span data-icon="loader-2" data-icon-class="icon icon-lg is-spin"></span>
+                                <span id="waveformProgressText">正在解析音频波形...</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- 右侧列表与控制 (1/3) -->
-                <div class="flex flex-col gap-6 min-w-0">
-                    <!-- 视频列表 -->
-                    <div class="bg-gray-800 rounded-2xl shadow-lg border border-gray-700 p-5">
-                        <h3 class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4 flex items-center justify-between">
-                            <span>已选视频</span>
-                            <span id="videoCount" class="bg-gray-700 text-gray-300 px-2 py-0.5 rounded-md text-[10px]">0</span>
-                        </h3>
-                        <div id="videoListContainer" class="flex flex-col gap-2 max-h-40 overflow-y-auto pr-2">
-                            <!-- 视频项将在这里生成 -->
-                        </div>
+                <!-- 右侧：结构化检查器（素材库 + 片段列表 + 固定贴底导出坞 / 插件 Tab） -->
+                <aside class="inspector-column" aria-label="片段与导出检查器">
+                    <div id="inspectorTabs" class="inspector-tabs is-single-tab" role="tablist">
+                        <button
+                            type="button"
+                            class="inspector-tab is-active"
+                            data-inspector-tab="segments"
+                            role="tab"
+                            aria-selected="true"
+                        >
+                            <span data-icon="layers" data-icon-class="icon icon-sm"></span>
+                            <span>剪辑片段</span>
+                        </button>
                     </div>
 
-                    <!-- 片段列表 -->
-                    <div class="bg-gray-800 rounded-2xl shadow-lg border border-gray-700 flex flex-col overflow-hidden flex-grow min-h-[400px]">
-                        <div class="p-5 border-b border-gray-700 bg-gradient-to-r from-gray-800 via-gray-800/95 to-gray-900/70">
-                            <div class="flex items-center justify-between gap-3">
-                                <div>
-                                    <h3 class="text-xs font-bold text-gray-400 uppercase tracking-widest">已选片段</h3>
-                                    <p class="mt-1 text-[11px] text-gray-500">按导出顺序展示，便于检查来源、时长和操作。</p>
+                    <div id="inspectorPanes" class="inspector-panes">
+                        <div class="inspector-pane" data-inspector-pane="segments">
+                            <!-- 素材列表（可折叠） -->
+                            <div class="media-section">
+                                <div class="section-header">
+                                    <button type="button" id="mediaDrawerToggle" class="section-toggle" aria-expanded="true">
+                                        <span class="chevron-icon" data-icon="chevron-down" data-icon-class="icon icon-xs"></span>
+                                        <span>素材列表</span>
+                                        <span id="videoCount" class="badge badge-count">0</span>
+                                    </button>
+                                    <button type="button" id="addVideoInlineBtn" class="btn btn-xs btn-ghost" title="导入更多视频">
+                                        <span data-icon="plus" data-icon-class="icon icon-xs"></span>
+                                        <span>导入</span>
+                                    </button>
                                 </div>
-                                <div class="flex items-center gap-2">
-                                    <span class="rounded-full border border-gray-600 bg-gray-900/70 px-2.5 py-1 text-[10px] font-bold text-gray-300">
-                                        <span id="segmentsCountBadge">0</span> 段
+                                <div id="mediaDrawerBody">
+                                    <div id="videoListContainer" class="media-list"></div>
+                                </div>
+                            </div>
+
+                            <!-- 已选片段列表 -->
+                            <div class="segments-section">
+                                <div class="section-header">
+                                    <span class="section-title">
+                                        <span>导出队列</span>
+                                        <span class="badge badge-count"><span id="segmentsCountBadge">0</span> 段</span>
                                     </span>
-                                    <button id="clearAllSegmentsBtn" class="text-[10px] text-red-400 hover:text-red-300 font-bold transition-colors">清空全部</button>
+                                    <button type="button" id="clearAllSegmentsBtn" class="btn-link" disabled>清空全部</button>
+                                </div>
+
+                                <div id="segmentsListContainer" class="segments-feed"></div>
+                            </div>
+
+                            <!-- 固定贴底导出坞 -->
+                            <div class="export-dock">
+                                <div id="totalDurationDisplay" class="export-summary is-hidden">
+                                    <span>预计导出总时长</span>
+                                    <span id="totalDurationValue" class="export-summary-value mono">00:00.000</span>
+                                </div>
+
+                                <div class="export-primary-grid">
+                                    <button type="button" id="smartBatchVideoBtn" class="btn btn-md btn-secondary" disabled>
+                                        <span data-icon="copy" data-icon-class="icon icon-sm"></span>
+                                        <span>分段导出</span>
+                                    </button>
+                                    <button type="button" id="smartMergeVideoBtn" class="btn btn-md btn-primary" disabled>
+                                        <span data-icon="merge" data-icon-class="icon icon-sm"></span>
+                                        <span>合并导出</span>
+                                    </button>
+                                </div>
+
+                                <div class="export-audio-row">
+                                    <span>仅导出音频</span>
+                                    <button type="button" id="batchAudioBtn" class="btn-link" disabled>分段 WAV</button>
+                                    <span>·</span>
+                                    <button type="button" id="mergeAudioBtn" class="btn-link" disabled>合并 WAV</button>
                                 </div>
                             </div>
                         </div>
-                        
-                        <div id="segmentsListContainer" class="flex-grow overflow-y-auto p-4 sm:p-5 flex flex-col gap-4 bg-gradient-to-b from-gray-900/10 to-transparent">
-                            <div class="text-center py-12 px-4">
-                                <i data-lucide="layers" class="w-10 h-10 text-gray-600 mx-auto mb-3"></i>
-                                <p class="text-xs text-gray-500 italic">暂无片段，请在波形图上框选</p>
-                            </div>
-                        </div>
-
-                        <!-- 导出控制 -->
-                        <div class="p-5 bg-gray-900/50 border-t border-gray-700 flex flex-col gap-4">
-                            <div id="totalDurationDisplay" class="hidden flex items-center justify-between text-xs">
-                                <span class="text-gray-400 font-bold">预计导出总时长:</span>
-                                <span id="totalDurationValue" class="text-amber-400 font-mono font-bold">00:00.000</span>
-                            </div>
-
-                            <div class="grid grid-cols-2 gap-2">
-                                <button id="smartBatchVideoBtn" class="bg-gray-700 hover:bg-gray-600 text-white py-3 rounded-xl text-xs font-bold transition-all disabled:opacity-50 flex items-center justify-center gap-2">
-                                    <i data-lucide="copy" class="w-4 h-4 text-indigo-400"></i> 分段导出
-                                </button>
-                                <button id="smartMergeVideoBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white py-3 rounded-xl text-xs font-bold transition-all shadow-lg shadow-indigo-500/20 disabled:opacity-50 flex items-center justify-center gap-2">
-                                    <i data-lucide="merge" class="w-4 h-4"></i> 合并导出
-                                </button>
-                            </div>
-                            
-                            <div class="flex justify-center gap-4 text-gray-500 text-[10px]">
-                                <button id="batchAudioBtn" class="hover:text-emerald-400 transition-colors">仅音频(分段)</button>
-                                <span class="text-gray-700">|</span>
-                                <button id="mergeAudioBtn" class="hover:text-emerald-400 transition-colors">仅音频(合并)</button>
-                            </div>
-                        </div>
                     </div>
-                </div>
-            </div>
-
-            <!-- 控制台输出 -->
-            <div id="systemOutputArea" class="bg-black rounded-2xl shadow-2xl border border-gray-800 overflow-hidden flex flex-col mt-4">
-                <div class="bg-gray-800 text-gray-400 px-4 py-2 border-b border-gray-700 flex justify-between items-center">
-                    <span class="flex items-center gap-2 font-bold text-[10px] uppercase tracking-tighter">
-                        <i data-lucide="terminal" class="w-3 h-3 text-emerald-500"></i> 
-                        Browser FFmpeg Console
-                    </span>
-                    <div class="flex gap-1.5">
-                        <div class="w-2 h-2 rounded-full bg-red-500/20"></div>
-                        <div class="w-2 h-2 rounded-full bg-amber-500/20"></div>
-                        <div class="w-2 h-2 rounded-full bg-emerald-500/20"></div>
-                    </div>
-                </div>
-                <div class="w-full bg-gray-900 h-0.5 relative">
-                    <div id="ffmpegProgressBar" class="bg-emerald-500 h-full transition-all duration-300" style="width: 0%"></div>
-                </div>
-                <div class="p-4 bg-gray-950/80">
-                    <pre id="tty" class="text-emerald-500/80 font-mono text-[11px] h-32 overflow-y-auto whitespace-pre-wrap break-all leading-relaxed custom-scrollbar">等待加载内核...</pre>
-                </div>
-            </div>
-        </div>
-    </main>
-
-    <!-- 加载层 -->
-    <div id="processingOverlay" class="hidden fixed inset-0 bg-black/90 z-50 flex flex-col items-center justify-center backdrop-blur-md">
-        <div class="relative">
-            <i data-lucide="loader-2" class="w-12 h-12 text-indigo-500 animate-spin"></i>
-            <div class="absolute inset-0 flex items-center justify-center">
-                <div class="w-2 h-2 bg-indigo-500 rounded-full animate-ping"></div>
-            </div>
-        </div>
-        <h2 id="audioProcessingText" class="text-xl font-bold mt-6 mb-2 text-white">正在执行导出任务</h2>
-        <p class="text-gray-500 text-sm">浏览器正在调用 FFmpeg 内核，请勿刷新页面...</p>
+                </aside>
+            </section>
+        </main>
     </div>
 
-    <script type="module">
-        import WaveSurfer from 'https://unpkg.com/wavesurfer.js@7/dist/wavesurfer.esm.js';
-        import RegionsPlugin from 'https://unpkg.com/wavesurfer.js@7/dist/plugins/regions.esm.js';
-        import TimelinePlugin from 'https://unpkg.com/wavesurfer.js@7/dist/plugins/timeline.esm.js';
-        import HoverPlugin from 'https://unpkg.com/wavesurfer.js@7/dist/plugins/hover.esm.js';
+    <!-- 可折叠任务与 FFmpeg 日志抽屉（取代常驻黑框终端） -->
+    <section id="taskDrawer" class="task-drawer" aria-hidden="true" aria-label="FFmpeg 内核与任务日志">
+        <div class="task-drawer-header">
+            <span class="task-drawer-title">
+                <span data-icon="terminal" data-icon-class="icon icon-sm"></span>
+                <span>FFmpeg 任务详情</span>
+                <span id="taskProgressPct" class="badge badge-muted mono">0%</span>
+            </span>
+            <div class="task-drawer-actions">
+                <button type="button" id="copyTaskLogBtn" class="btn btn-xs btn-ghost" title="复制日志">复制</button>
+                <button type="button" id="clearTaskLogBtn" class="btn btn-xs btn-ghost" title="清空日志">清空</button>
+                <button type="button" id="closeTaskDrawerBtn" class="btn-icon" title="收起抽屉" aria-label="收起抽屉">
+                    <span data-icon="x" data-icon-class="icon icon-sm"></span>
+                </button>
+            </div>
+        </div>
+        <div class="progress-track">
+            <div id="ffmpegProgressBar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div id="tty" class="task-log-body" data-empty="true">
+            <div class="log-line is-muted">等待加载 FFmpeg.wasm 内核...</div>
+        </div>
+    </section>
 
-        window.WaveSurfer = WaveSurfer;
-        window.RegionsPlugin = RegionsPlugin;
-        window.TimelinePlugin = TimelinePlugin;
-        window.HoverPlugin = HoverPlugin;
-        
-        // 异步加载业务逻辑
-        import('./js/main.js').then(() => {
-            console.log('Main logic loaded');
-        }).catch(err => {
-            console.error('Failed to load main.js:', err);
-            if (window.location.protocol === 'file:') {
-                alert('建议使用本地服务器（如 python -m http.server）运行，以支持 JS 模块加载。');
-            }
-        });
-    </script>
+    <!-- 导出中轻量提示层 -->
+    <div id="processingOverlay" class="processing-overlay is-hidden" role="status" aria-live="polite">
+        <div class="processing-card">
+            <span data-icon="loader-2" data-icon-class="icon icon-lg is-spin"></span>
+            <h2 id="audioProcessingText" class="processing-title">正在执行无损导出</h2>
+            <p class="processing-desc">浏览器本地 FFmpeg 正在处理流复制任务，请勿关闭页面。</p>
+            <button type="button" id="overlayOpenLogBtn" class="btn btn-xs btn-ghost">查看实时日志</button>
+        </div>
+    </div>
+
+    <!-- 弹窗：可选扩展插件 -->
+    <div id="pluginsModal" class="modal-backdrop is-hidden" aria-hidden="true">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pluginsModalTitle">
+            <div class="modal-header">
+                <div>
+                    <h3 id="pluginsModalTitle" class="modal-title">扩展插件</h3>
+                    <p class="modal-subtitle">默认保持纯净本地剪辑；按需开启外部引擎插件（不污染本地剪辑核心）。</p>
+                </div>
+                <button type="button" class="btn-icon" data-modal-close aria-label="关闭">
+                    <span data-icon="x" data-icon-class="icon"></span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="pluginManagerList"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-secondary" data-modal-close>完成</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 弹窗：快捷键一览 -->
+    <div id="shortcutsModal" class="modal-backdrop is-hidden" aria-hidden="true">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
+            <div class="modal-header">
+                <div>
+                    <h3 id="shortcutsModalTitle" class="modal-title">快捷键一览</h3>
+                    <p class="modal-subtitle">在工作台视口中可直接操作，输入文字时自动禁用。</p>
+                </div>
+                <button type="button" class="btn-icon" data-modal-close aria-label="关闭">
+                    <span data-icon="x" data-icon-class="icon"></span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="shortcuts-grid">
+                    <div class="shortcut-row"><span>播放 / 暂停</span><span class="shortcut-keys"><kbd>Space</kbd></span></div>
+                    <div class="shortcut-row"><span>微调 ±0.5 秒</span><span class="shortcut-keys"><kbd>←</kbd><kbd>→</kbd></span></div>
+                    <div class="shortcut-row"><span>快进 / 快退 5 秒</span><span class="shortcut-keys"><kbd>Shift</kbd><kbd>←</kbd><kbd>→</kbd></span></div>
+                    <div class="shortcut-row"><span>标记片段入点</span><span class="shortcut-keys"><kbd>I</kbd></span></div>
+                    <div class="shortcut-row"><span>标记出点并生成</span><span class="shortcut-keys"><kbd>O</kbd></span></div>
+                    <div class="shortcut-row"><span>波形适应宽度</span><span class="shortcut-keys"><kbd>Z</kbd></span></div>
+                    <div class="shortcut-row"><span>放大 / 缩小波形</span><span class="shortcut-keys"><kbd>+</kbd><kbd>-</kbd></span></div>
+                    <div class="shortcut-row"><span>关闭弹窗 / 取消入点</span><span class="shortcut-keys"><kbd>Esc</kbd></span></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-secondary" data-modal-close>知道了</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 可选插件弹窗挂载点 -->
+    <div id="pluginModalHost"></div>
+
+    <!-- 轻提示 Toast 容器 -->
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <script src="./config.js"></script>
+    <script type="module" src="./src/bootstrap.js"></script>
 </body>
 </html>

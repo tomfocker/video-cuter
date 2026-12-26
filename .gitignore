@@ -4,5 +4,7 @@ _archive/
 .trae/
 .worktrees/
 worktrees/
+dist/
+vendor/
 cut.code-workspace
 *.log

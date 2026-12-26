@@ -1,20 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { loadModule } from './module-loader.mjs';
+import { loadModule } from './helpers/module-loader.mjs';
 
 function createClassList() {
     const classes = new Set();
     return {
-        add(...names) {
-            names.forEach((name) => classes.add(name));
+        add(...names) { names.forEach((name) => classes.add(name)); },
+        remove(...names) { names.forEach((name) => classes.delete(name)); },
+        toggle(name, force) {
+            if (force === undefined) {
+                if (classes.has(name)) classes.delete(name);
+                else classes.add(name);
+                return classes.has(name);
+            }
+            if (force) classes.add(name);
+            else classes.delete(name);
+            return force;
         },
-        remove(...names) {
-            names.forEach((name) => classes.delete(name));
-        },
-        contains(name) {
-            return classes.has(name);
-        }
+        contains(name) { return classes.has(name); }
     };
 }
 
@@ -23,18 +27,16 @@ function createElement() {
         innerHTML: '',
         textContent: '',
         disabled: false,
-        classList: createClassList()
+        classList: createClassList(),
+        addEventListener() {}
     };
 }
 
 function createDocument() {
     const elements = new Map();
-
     return {
         getElementById(id) {
-            if (!elements.has(id)) {
-                elements.set(id, createElement());
-            }
+            if (!elements.has(id)) elements.set(id, createElement());
             return elements.get(id);
         }
     };
@@ -42,20 +44,17 @@ function createDocument() {
 
 function createWaveformModule(overrides = {}, exports = ['renderAllSegments']) {
     return loadModule(
-        path.resolve('js/waveform.js'),
+        path.resolve('src/core/waveform.js'),
         {
             AppState: {},
             MIN_ZOOM: 0.5,
             MAX_ZOOM: 20,
-            escapeHTML(value) {
-                return value;
-            },
-            formatTime(value) {
-                return `t:${value.toFixed(3)}`;
-            },
+            events: { emit() {}, on() {} },
+            escapeHTML(value) { return String(value ?? ''); },
+            formatTime(value) { return `t:${value.toFixed(3)}`; },
+            icon(name) { return `<svg data-name="${name}"></svg>`; },
             document: createDocument(),
             window: {},
-            lucide: { createIcons() {} },
             console,
             setTimeout,
             ...overrides
@@ -84,7 +83,7 @@ test('segment list renders compact summary cards with all actions', () => {
                         id: 'seg-1',
                         start: 3,
                         end: 5.5,
-                        options: { color: 'rgba(99, 102, 241, 0.4)' }
+                        options: { color: 'rgba(59, 130, 246, 0.28)' }
                     }
                 ];
             }
@@ -92,10 +91,7 @@ test('segment list renders compact summary cards with all actions', () => {
     };
 
     const { renderAllSegments } = createWaveformModule(
-        {
-            AppState: appState,
-            document
-        },
+        { AppState: appState, document },
         ['renderAllSegments']
     );
 
@@ -107,7 +103,7 @@ test('segment list renders compact summary cards with all actions', () => {
     assert.match(html, /暂停/);
     assert.match(html, /音频/);
     assert.match(html, /视频/);
-    assert.match(html, /删除/);
+    assert.match(html, /删除片段/);
     assert.doesNotMatch(html, /导出时长/);
 });
 
@@ -148,16 +144,8 @@ test('snapRegionBounds preserves duration when moving into the previous segment'
 
     const result = snapRegionBounds(
         { start: 2.8, end: 4.8 },
-        [
-            { id: 'prev', start: 1, end: 3 }
-        ],
-        {
-            mode: 'move',
-            minDuration: 0.1,
-            originalDuration: 2,
-            originalStart: 4,
-            originalEnd: 6
-        }
+        [{ id: 'prev', start: 1, end: 3 }],
+        { mode: 'move', minDuration: 0.1, originalDuration: 2, originalStart: 4, originalEnd: 6 }
     );
 
     assert.equal(result.start, 3);
@@ -179,9 +167,7 @@ test('saveCurrentSegments keeps overlapping regions instead of collapsing one aw
     };
 
     const { saveCurrentSegments } = createWaveformModule(
-        {
-            AppState: appState
-        },
+        { AppState: appState },
         ['saveCurrentSegments']
     );
 
@@ -199,16 +185,8 @@ test('resolveRegionUpdateBounds falls back to move logic when resize inference w
 
     const result = resolveRegionUpdateBounds(
         { start: 4.2, end: 6.2 },
-        [
-            { id: 'next', start: 5, end: 8 }
-        ],
-        {
-            mode: 'resize-start',
-            minDuration: 0.1,
-            originalDuration: 2,
-            originalStart: 1,
-            originalEnd: 3
-        }
+        [{ id: 'next', start: 5, end: 8 }],
+        { mode: 'resize-start', minDuration: 0.1, originalDuration: 2, originalStart: 1, originalEnd: 3 }
     );
 
     assert.equal(result.start, 3);

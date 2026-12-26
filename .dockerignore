@@ -1,7 +1,10 @@
 .git
+.github
 .gitignore
 node_modules
 tests
 docs
+dist
+scripts
 *.log
 cut.code-workspace
